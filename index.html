@@ -270,6 +270,16 @@ tbody tr.mrow:hover td{background:var(--gr50)}
       <div class="stat-value" style="color:var(--b800);" id="grandTotal">—</div>
       <div id="grandTotalDetail" style="font-size:11px;color:var(--b600);margin-top:6px;line-height:1.6;"></div>
     </div>
+    <div class="stat-card" style="background:var(--g50);">
+      <div class="stat-label" style="color:var(--g600);">📅 Bugün</div>
+      <div class="stat-value" style="color:var(--g800);" id="todayCount">—</div>
+      <div id="todayDetail" style="font-size:11px;color:var(--g600);margin-top:6px;line-height:1.6;"></div>
+    </div>
+    <div class="stat-card" style="background:#EEEDFE;">
+      <div class="stat-label" style="color:#534AB7;">⏭ Yarın</div>
+      <div class="stat-value" style="color:#3C3489;" id="tomorrowCount">—</div>
+      <div id="tomorrowDetail" style="font-size:11px;color:#534AB7;margin-top:6px;line-height:1.6;"></div>
+    </div>
   </div>
 
   <div class="tabs-label">Parçalar</div>
@@ -499,6 +509,23 @@ function renderStats(){
   document.getElementById('grandTotalDetail').innerHTML=details.length
     ? details.join('<br>')
     : '<span style="color:var(--gr400)">Rezervasyon yok</span>';
+
+  // Bugün / Yarın (rezervasyon tarihine göre, tüm bölümler)
+  const ymd=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+  const now=new Date();
+  const tmr=new Date(now.getFullYear(),now.getMonth(),now.getDate()+1);
+  const keyToday=ymd(now), keyTomorrow=ymd(tmr);
+  let nToday=0,nTomorrow=0;
+  const dToday={},dTomorrow={};
+  parts.forEach(p=>p.models.forEach(m=>m.reservations.forEach(r=>{
+    if(r.date===keyToday){nToday++;dToday[p.name]=(dToday[p.name]||0)+1}
+    else if(r.date===keyTomorrow){nTomorrow++;dTomorrow[p.name]=(dTomorrow[p.name]||0)+1}
+  })));
+  const fmtD=o=>Object.keys(o).length?Object.keys(o).map(k=>esc(k)+': '+o[k]).join('<br>'):'<span style="color:var(--gr400)">Rezervasyon yok</span>';
+  document.getElementById('todayCount').textContent=nToday;
+  document.getElementById('tomorrowCount').textContent=nTomorrow;
+  document.getElementById('todayDetail').innerHTML=fmtD(dToday);
+  document.getElementById('tomorrowDetail').innerHTML=fmtD(dTomorrow);
 }
 
 function renderStaff(){
