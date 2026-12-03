@@ -102,8 +102,10 @@ tbody tr.mrow:hover td{background:var(--gr50)}
 .stepper input{width:60px;padding:6px;border:1.5px solid #FAC775;border-radius:var(--rad);font-family:var(--mono);font-size:15px;text-align:center;background:white;color:var(--gr800)}
 .stepper input:focus{outline:none;border-color:var(--a600)}
 .sbtn{padding:7px 14px;border-radius:var(--pill);border:none;font-family:var(--font);font-size:12px;font-weight:600;cursor:pointer}
-.sbtn-add{background:var(--a600);color:white}
+.sbtn-add{background:var(--g600);color:white}
+.sbtn-add:hover{background:var(--g800)}
 .sbtn-sub{background:var(--r600);color:white}
+.sbtn-sub:hover{background:#791F1F}
 .sbtn-cancel{background:white;border:1.5px solid var(--gr200)!important;border:none;color:var(--gr600)}
 
 .res-form{background:linear-gradient(to right,var(--b50),#f5f9ff);border-top:2px solid var(--b400);padding:12px 14px;display:flex;flex-wrap:wrap;gap:8px;align-items:flex-end}
@@ -606,7 +608,7 @@ function renderModels(){
         </div>
         <button class="sbtn sbtn-add" onclick="saveStock('${part.id}','${m.id}',1)">Ekle</button>
         <button class="sbtn sbtn-sub" onclick="saveStock('${part.id}','${m.id}',-1)">Çıkar</button>
-        <button class="sbtn sbtn-cancel" onclick="toggleForm(null)" style="border:1.5px solid var(--gr200)">İptal</button>
+        <button class="sbtn sbtn-cancel" onclick="toggleForm(null)" style="border:1.5px solid var(--gr200)">Kapat</button>
       </div></td>`;
       tb.appendChild(sr);
     }
@@ -624,7 +626,7 @@ function renderModels(){
         <div class="ff"><label>Saat</label><input id="rh" type="time"/></div>
         <div class="ff"><label>Yapan</label><select id="ru">${opts}</select></div>
         <button class="rbtn-save" onclick="saveRes('${part.id}','${m.id}',${m.stock||0},${res})">+ Kaydet</button>
-        <button class="rbtn-cancel" onclick="toggleForm(null)">İptal</button>
+        <button class="rbtn-cancel" onclick="toggleForm(null)">Kapat</button>
       </div></td>`;
       tb.appendChild(fr);
     }
