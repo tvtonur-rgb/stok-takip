@@ -33,7 +33,7 @@ header{background:var(--b900);padding:0 1.5rem;display:flex;align-items:center;j
 .nbadge{position:absolute;top:-4px;right:-4px;background:#EF9F27;color:white;font-size:9px;font-weight:700;border-radius:50%;width:15px;height:15px;display:none;align-items:center;justify-content:center}
 
 /* CONTAINER */
-.wrap{max-width:1000px;margin:0 auto;padding:1.5rem}
+.wrap{max-width:1280px;margin:0 auto;padding:1.5rem}
 
 /* STAFF PANEL */
 .staff-panel{background:white;border-radius:var(--radl);border:1.5px solid var(--gr100);padding:12px 16px;margin-bottom:1.25rem;display:none}
@@ -71,13 +71,19 @@ header{background:var(--b900);padding:0 1.5rem;display:flex;align-items:center;j
 .btn-add:hover{background:var(--b800)}
 
 /* TABLE */
-.tbl-wrap{background:white;border-radius:var(--radl);border:1.5px solid var(--gr100);overflow:hidden}
-table{width:100%;border-collapse:collapse}
+.tbl-wrap{background:white;border-radius:var(--radl);border:1.5px solid var(--gr100);overflow-x:auto}
+table{width:100%;min-width:820px;border-collapse:collapse}
+thead th:nth-child(2),thead th:nth-child(3),thead th:nth-child(4){width:78px}
+thead th:nth-child(5){width:96px}
+thead th:nth-child(6){width:1%;white-space:nowrap}
+tbody tr.mrow td:nth-child(6){white-space:nowrap}
 thead th{background:var(--b900);color:var(--b200);font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:.07em;padding:10px 14px;text-align:left}
 tbody tr.mrow td{padding:12px 14px;border-bottom:1px solid var(--gr100);font-size:14px;vertical-align:middle;transition:background .1s}
 tbody tr.mrow:hover td{background:var(--gr50)}
 .mname{font-weight:600}
-.mv{display:inline-flex;flex-direction:column;margin-right:8px;vertical-align:middle}
+.mcell{display:flex;align-items:flex-start;gap:8px}
+.mtxt{min-width:0;overflow-wrap:anywhere;line-height:1.35}
+.mv{display:inline-flex;flex-direction:column;flex-shrink:0;margin-top:-1px}
 .mv button{border:none;background:none;color:var(--gr400);font-size:9px;line-height:1.1;padding:1px 5px;cursor:pointer}
 .mv button:hover:not(:disabled){color:var(--b600)}
 .mv button:disabled{opacity:.25;cursor:default}
@@ -599,7 +605,7 @@ function renderModels(){
     // main row
     const tr=document.createElement('tr');
     tr.className='mrow';
-    tr.innerHTML=`<td class="mname">${arrows}${dname}</td>
+    tr.innerHTML=`<td class="mname"><div class="mcell">${arrows}<span class="mtxt">${dname}</span></div></td>
       <td><span class="num nb">${m.stock||0}</span></td>
       <td><span class="num na">${res}</span></td>
       <td><span class="num ng">${kal}</span></td>
