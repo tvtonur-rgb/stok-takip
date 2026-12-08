@@ -77,6 +77,16 @@ thead th{background:var(--b900);color:var(--b200);font-size:11px;font-weight:600
 tbody tr.mrow td{padding:12px 14px;border-bottom:1px solid var(--gr100);font-size:14px;vertical-align:middle;transition:background .1s}
 tbody tr.mrow:hover td{background:var(--gr50)}
 .mname{font-weight:600}
+.mv{display:inline-flex;flex-direction:column;margin-right:8px;vertical-align:middle}
+.mv button{border:none;background:none;color:var(--gr400);font-size:9px;line-height:1.1;padding:1px 5px;cursor:pointer}
+.mv button:hover:not(:disabled){color:var(--b600)}
+.mv button:disabled{opacity:.25;cursor:default}
+.edit-form{background:linear-gradient(to right,var(--gr50),#fff);border-top:2px solid var(--gr200);padding:12px 14px;display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.edit-form label{font-size:11px;font-weight:600;color:var(--gr600);text-transform:uppercase}
+.edit-form input{flex:1;min-width:180px;max-width:360px;padding:7px 10px;border:1.5px solid var(--gr200);border-radius:var(--rad);font-family:var(--font);font-size:14px;background:white;color:var(--gr800)}
+.edit-form input:focus{outline:none;border-color:var(--b600)}
+.sbtn-save{background:var(--b600);color:white}
+.sbtn-save:hover{background:var(--b800)}
 .num{font-family:var(--mono);font-size:14px;font-weight:500}
 .nb{color:var(--b600)}.na{color:var(--a600)}.ng{color:var(--g600)}
 .badge{display:inline-block;padding:3px 9px;border-radius:var(--pill);font-size:12px;font-weight:600}
@@ -88,6 +98,8 @@ tbody tr.mrow:hover td{background:var(--gr50)}
 .ab-res:hover,.ab-res.on{background:var(--b600);color:white}
 .ab-stk{background:var(--a50);color:var(--a600);border:1px solid #FAC775}
 .ab-stk:hover,.ab-stk.on{background:var(--a600);color:white}
+.ab-edt{background:var(--gr50);color:var(--gr600);border:1px solid var(--gr200)}
+.ab-edt:hover,.ab-edt.on{background:var(--gr600);color:white;border-color:var(--gr600)}
 .ab-del{background:var(--r50);color:var(--r600);border:1px solid var(--r200)}
 .ab-del:hover{background:var(--r200)}
 
@@ -353,6 +365,8 @@ function fmtTime(ts){
   return d.toLocaleDateString('tr-TR',{day:'2-digit',month:'2-digit',year:'numeric'})+' '
         +d.toLocaleTimeString('tr-TR',{hour:'2-digit',minute:'2-digit'});
 }
+// Sıra: elle verilen "order" varsa o, yoksa eklenme zamanı
+function modelKey(m){return typeof m.order==='number'?m.order:(m.createdAt||0)}
 function getAP(){return parts.find(p=>p.id===activePart)}
 function status(k){return k>20?{l:'Yeterli',c:'bg'}:k>5?{l:'Az',c:'ba'}:{l:'Kritik',c:'br'}}
 
@@ -446,10 +460,8 @@ function listenModels(partId){
       }
     });
     part.models.sort((a,b)=>{
-      if(a.createdAt&&b.createdAt) return a.createdAt-b.createdAt;
-      const na=parseFloat(a.name),nb=parseFloat(b.name);
-      if(!isNaN(na)&&!isNaN(nb)) return na-nb;
-      return a.name.localeCompare(b.name,'tr');
+      const d=modelKey(a)-modelKey(b);
+      return d!==0?d:String(a.name).localeCompare(String(b.name),'tr');
     });
     render();
   },e=>console.warn(e));
@@ -579,12 +591,15 @@ function renderModels(){
     const st=status(kal);
     const isRes=openForm&&openForm.type==='reserve'&&openForm.modelId===m.id;
     const isStk=openForm&&openForm.type==='stock'&&openForm.modelId===m.id;
+    const isEdt=openForm&&openForm.type==='edit'&&openForm.modelId===m.id;
+    const mi=part.models.findIndex(x=>x.id===m.id), ml=part.models.length-1;
+    const arrows=srchQ?'':'<span class="mv"><button title="Yukarı taşı" '+(mi===0?'disabled ':'')+'onclick="moveModel(\''+part.id+'\',\''+m.id+'\',-1)">▲</button><button title="Aşağı taşı" '+(mi===ml?'disabled ':'')+'onclick="moveModel(\''+part.id+'\',\''+m.id+'\',1)">▼</button></span>';
     const dname=srchQ?esc(m.name).replace(new RegExp('('+esc(srchQ)+')','gi'),'<span class="hl">$1</span>'):esc(m.name);
 
     // main row
     const tr=document.createElement('tr');
     tr.className='mrow';
-    tr.innerHTML=`<td class="mname">${dname}</td>
+    tr.innerHTML=`<td class="mname">${arrows}${dname}</td>
       <td><span class="num nb">${m.stock||0}</span></td>
       <td><span class="num na">${res}</span></td>
       <td><span class="num ng">${kal}</span></td>
@@ -592,9 +607,22 @@ function renderModels(){
       <td>
         <button class="abtn ab-res${isRes?' on':''}" onclick="toggleForm('reserve','${part.id}','${m.id}')">Rezerve Et</button>
         <button class="abtn ab-stk${isStk?' on':''}" onclick="toggleForm('stock','${part.id}','${m.id}')">Stok Güncelle</button>
+        <button class="abtn ab-edt${isEdt?' on':''}" onclick="toggleForm('edit','${part.id}','${m.id}')">Düzelt</button>
         <button class="abtn ab-del" onclick="delModel('${part.id}','${m.id}')">Sil</button>
       </td>`;
     tb.appendChild(tr);
+
+    // model adı düzeltme formu
+    if(isEdt){
+      const er=document.createElement('tr');er.className='iform';
+      er.innerHTML=`<td colspan="6"><div class="edit-form">
+        <label>Model adı</label>
+        <input type="text" id="en_${m.id}" value="${esc(m.name)}" onkeydown="if(event.key==='Enter')saveModelName('${part.id}','${m.id}')"/>
+        <button class="sbtn sbtn-save" onclick="saveModelName('${part.id}','${m.id}')">Kaydet</button>
+        <button class="sbtn sbtn-cancel" onclick="toggleForm(null)" style="border:1.5px solid var(--gr200)">Kapat</button>
+      </div></td>`;
+      tb.appendChild(er);
+    }
 
     // stock form
     if(isStk){
@@ -681,6 +709,42 @@ window.toggleForm=function(type,partId,modelId){
   const same=openForm&&openForm.type===type&&openForm.modelId===modelId;
   openForm=same?null:{type,partId,modelId};
   render();
+};
+
+window.saveModelName=async function(partId,modelId){
+  const el=document.getElementById('en_'+modelId);
+  const nn=(el?el.value:'').trim();
+  const part=parts.find(p=>p.id===partId);
+  const model=part&&part.models.find(m=>m.id===modelId);
+  if(!model) return;
+  if(!nn){alert('Model adı boş olamaz.');return}
+  if(nn===model.name){openForm=null;render();return}
+  const dup=part.models.some(x=>x.id!==modelId&&String(x.name).toLowerCase()===nn.toLowerCase());
+  if(dup&&!confirm('Bu parçada "'+nn+'" adında başka bir model var. Yine de kaydedilsin mi?')) return;
+  const old=model.name;
+  await updateDoc(doc(db,'parts',partId,'models',modelId),{name:nn});
+  await addLog('model',part.name,nn,'Model adı düzeltildi: "'+old+'" → "'+nn+'"');
+  openForm=null;
+  render();
+};
+
+window.moveModel=async function(partId,modelId,dir){
+  const part=parts.find(p=>p.id===partId);
+  if(!part) return;
+  const arr=[...part.models];
+  const i=arr.findIndex(m=>m.id===modelId), j=i+dir;
+  if(i<0||j<0||j>=arr.length) return;
+  [arr[i],arr[j]]=[arr[j],arr[i]];
+  const writes=[];
+  arr.forEach((m,idx)=>{
+    if(m.order!==idx){
+      m.order=idx;
+      writes.push(updateDoc(doc(db,'parts',partId,'models',m.id),{order:idx}));
+    }
+  });
+  part.models=arr;
+  render();
+  await Promise.all(writes);
 };
 
 window.stepStock=function(modelId,dir){
