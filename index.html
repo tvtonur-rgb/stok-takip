@@ -56,6 +56,9 @@ header{background:var(--b900);padding:0 1.5rem;display:flex;align-items:center;j
 .tab.active{background:var(--b600);border-color:var(--b600);color:white}
 .tab-add{padding:8px 14px;border-radius:var(--pill);border:1.5px dashed var(--gr200);background:transparent;font-family:var(--font);font-size:13px;color:var(--gr400);cursor:pointer;transition:all .15s}
 .tab-add:hover{border-color:var(--b400);color:var(--b600)}
+.tab-mv{width:28px;height:28px;align-self:center;border-radius:50%;border:1.5px solid var(--b200);background:var(--b50);color:var(--b600);font-size:11px;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;padding:0;transition:all .12s}
+.tab-mv:hover:not(:disabled){background:var(--b600);color:white;border-color:var(--b600)}
+.tab-mv:disabled{opacity:.3;cursor:default}
 
 /* TABLE HEADER */
 .tbl-header{display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;flex-wrap:wrap;gap:8px}
@@ -422,7 +425,7 @@ function start(){
         parts=parts.filter(p=>p.id!==ch.doc.id);
       }
     });
-    parts.sort((a,b)=>(a.order||0)-(b.order||0));
+    parts.sort((a,b)=>((a.order||0)-(b.order||0))||((a.createdAt||0)-(b.createdAt||0)));
     if(!activePart&&parts.length>0) activePart=parts[0].id;
     setSyncStatus('ok');
     render();
@@ -495,12 +498,25 @@ function render(){renderTabs();renderStats();renderModels();renderStaff()}
 function renderTabs(){
   const c=document.getElementById('tabs');
   c.innerHTML='';
-  parts.forEach(p=>{
+  parts.forEach((p,pi)=>{
+    const isAct=p.id===activePart&&parts.length>1;
+    if(isAct){
+      const l=document.createElement('button');
+      l.className='tab-mv';l.textContent='◀';l.title='Sekmeyi sola taşı';
+      l.disabled=pi===0;l.onclick=()=>movePart(-1);
+      c.appendChild(l);
+    }
     const b=document.createElement('button');
     b.className='tab'+(p.id===activePart?' active':'');
     b.textContent=p.name;
     b.onclick=()=>{activePart=p.id;localStorage.setItem('ap',p.id);openForm=null;srchQ='';const si=document.getElementById('srch');if(si)si.value='';const sc=document.getElementById('srchClear');if(sc)sc.className='search-clear';render()};
     c.appendChild(b);
+    if(isAct){
+      const r=document.createElement('button');
+      r.className='tab-mv';r.textContent='▶';r.title='Sekmeyi sağa taşı';
+      r.disabled=pi===parts.length-1;r.onclick=()=>movePart(1);
+      c.appendChild(r);
+    }
   });
   const a=document.createElement('button');
   a.className='tab-add';a.textContent='+ Parça Ekle';
@@ -732,6 +748,23 @@ window.saveModelName=async function(partId,modelId){
   await addLog('model',part.name,nn,'Model adı düzeltildi: "'+old+'" → "'+nn+'"');
   openForm=null;
   render();
+};
+
+window.movePart=async function(dir){
+  const arr=[...parts];
+  const i=arr.findIndex(p=>p.id===activePart), j=i+dir;
+  if(i<0||j<0||j>=arr.length) return;
+  [arr[i],arr[j]]=[arr[j],arr[i]];
+  const writes=[];
+  arr.forEach((p,idx)=>{
+    if(p.order!==idx){
+      p.order=idx;
+      writes.push(updateDoc(doc(db,'parts',p.id),{order:idx}));
+    }
+  });
+  parts=arr;
+  render();
+  await Promise.all(writes);
 };
 
 window.moveModel=async function(partId,modelId,dir){
