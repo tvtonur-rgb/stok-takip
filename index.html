@@ -163,6 +163,15 @@ tbody tr.mrow:hover td{background:var(--gr50)}
 .mbtn-cancel{padding:7px 14px;border-radius:var(--pill);border:1.5px solid var(--gr200);background:transparent;font-family:var(--font);font-size:13px;color:var(--gr600);cursor:pointer}
 .mbtn-save{padding:7px 18px;border-radius:var(--pill);border:none;background:var(--b600);color:white;font-family:var(--font);font-size:13px;font-weight:600;cursor:pointer}
 .mbtn-save:hover{background:var(--b800)}
+.mbtn-danger{background:var(--r600)}
+.mbtn-danger:hover{background:#791F1F}
+.mbtn-danger:disabled{opacity:.4;cursor:not-allowed}
+.mbtn-danger:disabled:hover{background:var(--r600)}
+.del-name{font-size:16px;font-weight:600;margin-bottom:4px;overflow-wrap:anywhere}
+.del-info{font-size:13px;color:var(--gr600);margin-bottom:12px}
+.del-warn{background:var(--a50);border:1px solid #FAC775;color:var(--a800);border-radius:var(--rad);padding:10px 12px;font-size:13px;line-height:1.5;margin-bottom:14px}
+.del-q{display:block;font-size:13px;color:var(--gr800);margin-bottom:8px}
+.del-q b{font-family:var(--mono);font-size:16px;color:var(--r600);margin-left:4px}
 .user-item{display:flex;align-items:center;justify-content:space-between;padding:7px 10px;border-radius:var(--rad);background:var(--gr50);border:1px solid var(--gr100);margin-bottom:6px;font-size:14px;font-weight:500}
 .user-del{padding:3px 9px;border-radius:var(--pill);border:none;background:var(--r50);color:var(--r600);font-size:11px;cursor:pointer;font-family:var(--font)}
 .user-del:hover{background:var(--r200)}
@@ -233,6 +242,8 @@ tbody tr.mrow:hover td{background:var(--gr50)}
       <button class="lf-btn" data-f="use" onclick="setLF(this)">Kullanım</button>
       <button class="lf-btn" data-f="stock" onclick="setLF(this)">Stok</button>
       <button class="lf-btn" data-f="cancel" onclick="setLF(this)">İptal</button>
+      <button class="lf-btn" data-f="delete" onclick="setLF(this)">Silme</button>
+      <button class="lf-btn" data-f="other" onclick="setLF(this)">Diğer</button>
     </div>
     <div class="log-list" id="logList"></div>
     <div class="log-foot"><button class="log-clear-btn" onclick="clearLogs()">Geçmişi Temizle</button></div>
@@ -250,6 +261,21 @@ tbody tr.mrow:hover td{background:var(--gr50)}
       <button class="uadd-btn" onclick="addUser()">+ Ekle</button>
     </div>
     <div class="mbtns"><button class="mbtn-cancel" onclick="closeM('usersM')">Kapat</button></div>
+  </div>
+</div>
+
+<div class="modal-ov" id="delM">
+  <div class="modal">
+    <h3>⚠ Bu modeli silmek üzeresiniz</h3>
+    <div class="del-name" id="delName"></div>
+    <div class="del-info" id="delInfo"></div>
+    <div class="del-warn">Stok miktarını düzeltmek için lütfen <b>Sil</b> butonunu kullanmayın. Stok için <b>Stok Güncelle</b>, model adı hatası için <b>Düzelt</b> butonunu kullanın. Silinen model ve rezervasyonları geri getirilemez.</div>
+    <label class="del-q">Eminseniz işlemin sonucunu yazın: <b id="delQ"></b></label>
+    <input id="delAns" type="number" inputmode="numeric" placeholder="Sonuç" autocomplete="off" oninput="checkDelAns()" onkeydown="if(event.key==='Enter')confirmDelModel()"/>
+    <div class="mbtns">
+      <button class="mbtn-cancel" onclick="closeM('delM')">Vazgeç</button>
+      <button class="mbtn-save mbtn-danger" id="delOk" disabled onclick="confirmDelModel()">Evet, sil</button>
+    </div>
   </div>
 </div>
 
@@ -709,8 +735,10 @@ function renderLogs(){
     stock:  {dot:'#EF9F27',text:'#854F0B',label:'Stok'},
     cancel: {dot:'#F09595',text:'#A32D2D',label:'İptal'},
     model:  {dot:'#888780',text:'#5F5E5A',label:'Model'},
+    staff:  {dot:'#8B7FD6',text:'#534AB7',label:'Personel'},
+    delete: {dot:'#791F1F',text:'#791F1F',label:'Silindi'},
   };
-  const fl=logFilter==='all'?logs:logs.filter(l=>l.type===logFilter);
+  const fl=logFilter==='all'?logs:logFilter==='other'?logs.filter(l=>l.type==='model'||l.type==='staff'):logs.filter(l=>l.type===logFilter);
   if(!fl.length){list.innerHTML='<div class="log-empty">Henüz hareket yok.</div>';return}
   list.innerHTML=fl.map(l=>{
     const c=CONF[l.type]||CONF.model;
@@ -842,108 +870,38 @@ window.useRes=async function(partId,modelId,resId){
   await addLog('use',part?part.name:partId,model.name,'Parça kullanıldı (stok: '+ns+') → '+(res?resDetail(res):'bilgi bulunamadı'));
 };
 
-window.delModel=async function(partId,modelId){
-  if(!confirm('Bu modeli silmek istiyor musun?')) return;
+let delTarget=null, delAnswer=0;
+
+window.delModel=function(partId,modelId){
+  const part=parts.find(p=>p.id===partId);
+  const model=part&&part.models.find(m=>m.id===modelId);
+  if(!model) return;
+  const a=2+Math.floor(Math.random()*18), b=2+Math.floor(Math.random()*18);
+  delTarget={partId,modelId};
+  delAnswer=a+b;
+  document.getElementById('delName').textContent=model.name;
+  document.getElementById('delInfo').textContent='Stok: '+(model.stock||0)+'  •  Aktif rezervasyon: '+model.reservations.length;
+  document.getElementById('delQ').textContent=a+' + '+b+' = ?';
+  document.getElementById('delAns').value='';
+  document.getElementById('delOk').disabled=true;
+  openM('delM');
+  setTimeout(()=>document.getElementById('delAns').focus(),50);
+};
+
+window.checkDelAns=function(){
+  const v=document.getElementById('delAns').value.trim();
+  document.getElementById('delOk').disabled=!(v!==''&&Number(v)===delAnswer);
+};
+
+window.confirmDelModel=async function(){
+  const v=document.getElementById('delAns').value.trim();
+  if(!delTarget||v===''||Number(v)!==delAnswer) return;
+  const {partId,modelId}=delTarget;
+  delTarget=null;
+  closeM('delM');
+  const part=parts.find(p=>p.id===partId);
+  const model=part&&part.models.find(m=>m.id===modelId);
+  const info=model?(model.name+' silindi (stok: '+(model.stock||0)+', aktif rezervasyon: '+model.reservations.length+')'):'Model silindi';
   await deleteDoc(doc(db,'parts',partId,'models',modelId));
-  if(openForm&&openForm.modelId===modelId) openForm=null;
-};
-
-window.addModel=async function(){
-  if(busy) return; busy=true;
-  const name=document.getElementById('modelNameInput').value.trim();
-  const stock=parseInt(document.getElementById('modelStockInput').value)||0;
-  if(!name||!activePart){busy=false;return}
-  await addDoc(collection(db,'parts',activePart,'models'),{name,stock,createdAt:Date.now()});
-  const part=parts.find(p=>p.id===activePart);
-  await addLog('model',part?part.name:activePart,name,name+' eklendi (stok: '+stock+')');
-  busy=false;
-  closeM('modelM');
-  document.getElementById('modelNameInput').value='';
-  document.getElementById('modelStockInput').value='';
-};
-
-window.addPart=async function(){
-  if(busy) return; busy=true;
-  const name=document.getElementById('partNameInput').value.trim();
-  if(!name){busy=false;return}
-  const ref=await addDoc(collection(db,'parts'),{name,order:parts.length,createdAt:Date.now()});
-  activePart=ref.id; localStorage.setItem('ap',ref.id);
-  busy=false; closeM('partM');
-  document.getElementById('partNameInput').value='';
-};
-
-window.addUser=async function(){
-  const val=document.getElementById('newUserInput').value.trim();
-  if(!val) return;
-  await setDoc(doc(db,'config','users'),{list:[...users,val],status:staffSt});
-  document.getElementById('newUserInput').value='';
-};
-
-window.delUser=async function(i){
-  const nl=users.filter((_,j)=>j!==i);
-  const ns={};nl.forEach(u=>{if(staffSt[u]) ns[u]=staffSt[u]});
-  await setDoc(doc(db,'config','users'),{list:nl,status:ns});
-};
-
-window.toggleStaff=async function(name){
-  const cur=staffSt[name]||'available';
-  const nv=cur==='available'?'busy':'available';
-  staffSt[name]=nv;
-  renderStaff();
-  const upd={};upd['status.'+name]=nv;
-  await updateDoc(doc(db,'config','users'),upd);
-};
-
-window.toggleLog=function(){
-  logOpen=!logOpen;
-  document.getElementById('logPanel').classList.toggle('open',logOpen);
-  document.getElementById('logOverlay').classList.toggle('open',logOpen);
-  if(logOpen){
-    unread=0;
-    const b=document.getElementById('nbadge');
-    b.style.display='none';
-    renderLogs();
-  }
-};
-
-window.handleOverlayClick=function(e){
-  if(e.target===document.getElementById('logOverlay')) toggleLog();
-};
-
-window.setLF=function(btn){
-  logFilter=btn.dataset.f;
-  document.querySelectorAll('.lf-btn').forEach(b=>b.classList.remove('on'));
-  btn.classList.add('on');
-  renderLogs();
-};
-
-window.clearLogs=async function(){
-  if(!confirm('Tüm hareket geçmişi silinsin mi?')) return;
-  const snap=await getDocs(collection(db,'logs'));
-  await Promise.all(snap.docs.map(d=>deleteDoc(doc(db,'logs',d.id))));
-};
-
-window.onSearch=function(v){
-  srchQ=v.trim().toLowerCase();
-  document.getElementById('srchClear').className='search-clear'+(srchQ?' v':'');
-  renderModels();
-};
-
-window.clearSearch=function(){
-  srchQ='';
-  document.getElementById('srch').value='';
-  document.getElementById('srchClear').className='search-clear';
-  renderModels();
-};
-
-window.openM=function(id){document.getElementById(id).classList.add('open')};
-window.closeM=function(id){document.getElementById(id).classList.remove('open')};
-
-document.querySelectorAll('.modal-ov').forEach(el=>{
-  el.addEventListener('click',e=>{if(e.target===el) el.classList.remove('open')});
-});
-
-start();
-</script>
-</body>
-</html>
+  await addLog('delete',part?part.name:partId,model?model.name:'',info);
+  if(openForm&&openForm.mo
