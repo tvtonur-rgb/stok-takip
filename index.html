@@ -356,6 +356,21 @@ tbody tr.mrow:hover td{background:var(--gr50)}
   </div>
 </div>
 
+<script>
+/* Uygulama 10 sn içinde başlamazsa ekranda neden olabileceğini göster */
+window.addEventListener('error',function(e){window.__lastErr=e.message});
+window.addEventListener('unhandledrejection',function(e){window.__lastErr=String((e.reason&&e.reason.message)||e.reason)});
+setTimeout(function(){
+  if(window.__appStarted) return;
+  var d=document.createElement('div');
+  d.style.cssText='position:fixed;left:0;right:0;top:58px;z-index:500;background:#FCEBEB;color:#791F1F;padding:12px 16px;font:14px/1.5 sans-serif;border-bottom:2px solid #F09595';
+  var b=document.createElement('b');b.textContent='Uygulama yüklenemedi. ';
+  d.appendChild(b);
+  d.appendChild(document.createTextNode('Sayfayı Ctrl+Shift+R ile yenileyin. Sorun sürerse internet bağlantınızı kontrol edin (www.gstatic.com erişimi gerekir) ya da dosyanın eksiksiz yüklendiğinden emin olun.'));
+  if(window.__lastErr){var s=document.createElement('div');s.style.cssText='font-size:12px;margin-top:4px;opacity:.8';s.textContent='Hata: '+window.__lastErr;d.appendChild(s)}
+  document.body.appendChild(d);
+},10000);
+</script>
 <script type="module">
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js";
 import {
@@ -426,6 +441,7 @@ async function addLog(type,partName,modelName,desc){
 
 // ── REALTIME LISTENERS ──
 function start(){
+  window.__appStarted=true;
   setSyncStatus('s');
 
   // Users + Staff
@@ -904,4 +920,111 @@ window.confirmDelModel=async function(){
   const info=model?(model.name+' silindi (stok: '+(model.stock||0)+', aktif rezervasyon: '+model.reservations.length+')'):'Model silindi';
   await deleteDoc(doc(db,'parts',partId,'models',modelId));
   await addLog('delete',part?part.name:partId,model?model.name:'',info);
-  if(openForm&&openForm.mo
+  if(openForm&&openForm.modelId===modelId) openForm=null;
+};
+
+window.addModel=async function(){
+  if(busy) return; busy=true;
+  const name=document.getElementById('modelNameInput').value.trim();
+  const stock=parseInt(document.getElementById('modelStockInput').value)||0;
+  if(!name||!activePart){busy=false;return}
+  await addDoc(collection(db,'parts',activePart,'models'),{name,stock,createdAt:Date.now()});
+  const part=parts.find(p=>p.id===activePart);
+  await addLog('model',part?part.name:activePart,name,name+' eklendi (stok: '+stock+')');
+  busy=false;
+  closeM('modelM');
+  document.getElementById('modelNameInput').value='';
+  document.getElementById('modelStockInput').value='';
+};
+
+window.addPart=async function(){
+  if(busy) return; busy=true;
+  const name=document.getElementById('partNameInput').value.trim();
+  if(!name){busy=false;return}
+  const ref=await addDoc(collection(db,'parts'),{name,order:parts.length,createdAt:Date.now()});
+  await addLog('model',name,'','Yeni parça eklendi');
+  activePart=ref.id; localStorage.setItem('ap',ref.id);
+  busy=false; closeM('partM');
+  document.getElementById('partNameInput').value='';
+};
+
+window.addUser=async function(){
+  const val=document.getElementById('newUserInput').value.trim();
+  if(!val) return;
+  await setDoc(doc(db,'config','users'),{list:[...users,val],status:staffSt});
+  await addLog('staff','Personel','','Personel listesine eklendi: '+val);
+  document.getElementById('newUserInput').value='';
+};
+
+window.delUser=async function(i){
+  const delName=users[i];
+  const nl=users.filter((_,j)=>j!==i);
+  const ns={};nl.forEach(u=>{if(staffSt[u]) ns[u]=staffSt[u]});
+  await setDoc(doc(db,'config','users'),{list:nl,status:ns});
+  await addLog('delete','Personel','','Personel listeden silindi: '+delName);
+};
+
+window.toggleStaff=async function(name){
+  const cur=staffSt[name]||'available';
+  const nv=cur==='available'?'busy':'available';
+  staffSt[name]=nv;
+  renderStaff();
+  const upd={};upd['status.'+name]=nv;
+  await updateDoc(doc(db,'config','users'),upd);
+  await addLog('staff','Personel','',name+' durumu: '+(cur==='available'?'Müsait':'Müsait Değil')+' → '+(nv==='available'?'Müsait':'Müsait Değil'));
+};
+
+window.toggleLog=function(){
+  logOpen=!logOpen;
+  document.getElementById('logPanel').classList.toggle('open',logOpen);
+  document.getElementById('logOverlay').classList.toggle('open',logOpen);
+  if(logOpen){
+    unread=0;
+    const b=document.getElementById('nbadge');
+    b.style.display='none';
+    renderLogs();
+  }
+};
+
+window.handleOverlayClick=function(e){
+  if(e.target===document.getElementById('logOverlay')) toggleLog();
+};
+
+window.setLF=function(btn){
+  logFilter=btn.dataset.f;
+  document.querySelectorAll('.lf-btn').forEach(b=>b.classList.remove('on'));
+  btn.classList.add('on');
+  renderLogs();
+};
+
+window.clearLogs=async function(){
+  if(!confirm('Tüm hareket geçmişi silinsin mi?')) return;
+  const snap=await getDocs(collection(db,'logs'));
+  await Promise.all(snap.docs.map(d=>deleteDoc(doc(db,'logs',d.id))));
+  await addLog('delete','Hareket geçmişi','','Hareket geçmişi temizlendi ('+snap.size+' kayıt silindi)');
+};
+
+window.onSearch=function(v){
+  srchQ=v.trim().toLowerCase();
+  document.getElementById('srchClear').className='search-clear'+(srchQ?' v':'');
+  renderModels();
+};
+
+window.clearSearch=function(){
+  srchQ='';
+  document.getElementById('srch').value='';
+  document.getElementById('srchClear').className='search-clear';
+  renderModels();
+};
+
+window.openM=function(id){document.getElementById(id).classList.add('open')};
+window.closeM=function(id){document.getElementById(id).classList.remove('open')};
+
+document.querySelectorAll('.modal-ov').forEach(el=>{
+  el.addEventListener('click',e=>{if(e.target===el) el.classList.remove('open')});
+});
+
+start();
+</script>
+</body>
+</html>
