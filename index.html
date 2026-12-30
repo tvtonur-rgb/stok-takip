@@ -151,6 +151,25 @@ tbody tr.mrow:hover td{background:var(--gr50)}
 .chip-use:hover{background:var(--g600);color:white}
 .chip-del{padding:3px 9px;border-radius:var(--pill);border:none;background:var(--r50);color:var(--r600);font-family:var(--font);font-size:11px;cursor:pointer}
 .chip-del:hover{background:var(--r200)}
+.res-item.appt{border-left:4px solid var(--b400)}
+.res-item.tech{background:#F2FBF7;border-color:#9FE1CB;border-left:4px solid #1D9E75}
+.chip.cb-tag{background:var(--b600);color:white;border-color:var(--b600);font-weight:600;font-size:11px}
+.chip.ct-tag{background:#0F6E56;color:white;border-color:#0F6E56;font-weight:600;font-size:11px}
+.chip.ct{background:#E1F5EE;color:#085041;border-color:#9FE1CB}
+.chip-use.tech{background:#E1F5EE;color:#0F6E56}
+.chip-use.tech:hover{background:#0F6E56;color:white}
+.tech-chip{margin-left:8px;padding:1px 7px;border-radius:999px;background:#E1F5EE;color:#0F6E56;border:1px solid #9FE1CB;font-size:11px;font-weight:600;white-space:nowrap;vertical-align:middle}
+.rtype{display:flex;gap:6px;flex:0 0 100%}
+.rt-btn{padding:6px 14px;border-radius:var(--pill);border:1.5px solid var(--b200);background:white;color:var(--b600);font-family:var(--font);font-size:12px;font-weight:600;cursor:pointer}
+.rt-btn.on{background:var(--b600);color:white;border-color:var(--b600)}
+.rt-btn.tech{border-color:#9FE1CB;color:#0F6E56}
+.rt-btn.tech.on{background:#0F6E56;color:white;border-color:#0F6E56}
+.rf-row{display:flex;flex-wrap:wrap;gap:8px;align-items:flex-end;flex:1 1 100%}
+.res-form.tech{background:linear-gradient(to right,#E1F5EE,#f4fbf8);border-top-color:#1D9E75}
+.res-form.tech .ff label{color:#0F6E56}
+.res-form.tech .ff input,.res-form.tech .ff select{border-color:#9FE1CB}
+.res-form.tech .rbtn-save{background:#0F6E56}
+.res-form.tech .rbtn-save:hover{background:#085041}
 
 /* MODALS */
 .modal-ov{display:none;position:fixed;inset:0;background:rgba(4,44,83,.5);z-index:300;align-items:center;justify-content:center}
@@ -239,6 +258,7 @@ tbody tr.mrow:hover td{background:var(--gr50)}
     <div class="log-filters">
       <button class="lf-btn on" data-f="all" onclick="setLF(this)">Tümü</button>
       <button class="lf-btn" data-f="reserve" onclick="setLF(this)">Rezervasyon</button>
+      <button class="lf-btn" data-f="tech" onclick="setLF(this)">Teknisyen</button>
       <button class="lf-btn" data-f="use" onclick="setLF(this)">Kullanım</button>
       <button class="lf-btn" data-f="stock" onclick="setLF(this)">Stok</button>
       <button class="lf-btn" data-f="cancel" onclick="setLF(this)">İptal</button>
@@ -329,6 +349,11 @@ tbody tr.mrow:hover td{background:var(--gr50)}
       <div class="stat-value" style="color:#3C3489;" id="tomorrowCount">—</div>
       <div id="tomorrowDetail" style="font-size:11px;color:#534AB7;margin-top:6px;line-height:1.6;"></div>
     </div>
+    <div class="stat-card" style="background:#E1F5EE;">
+      <div class="stat-label" style="color:#0F6E56;">🔧 Teknisyen Bekleyen</div>
+      <div class="stat-value" style="color:#085041;" id="techCount">—</div>
+      <div id="techDetail" style="font-size:11px;color:#0F6E56;margin-top:6px;line-height:1.6;"></div>
+    </div>
   </div>
 
   <div class="tabs-label">Parçalar</div>
@@ -416,6 +441,10 @@ function fmtTime(ts){
         +d.toLocaleTimeString('tr-TR',{hour:'2-digit',minute:'2-digit'});
 }
 // Sıra: elle verilen "order" varsa o, yoksa eklenme zamanı
+let resType='appt';   // rezervasyon formu türü: appt (randevu) | tech (teknisyen)
+const isTech=r=>r.type==='tech';
+const apptOf=m=>m.reservations.filter(r=>!isTech(r));
+const techOf=m=>m.reservations.filter(isTech);
 function modelKey(m){return typeof m.order==='number'?m.order:(m.createdAt||0)}
 function getAP(){return parts.find(p=>p.id===activePart)}
 function status(k){return k>20?{l:'Yeterli',c:'bg'}:k>5?{l:'Az',c:'ba'}:{l:'Kritik',c:'br'}}
@@ -423,6 +452,13 @@ function status(k){return k>20?{l:'Yeterli',c:'bg'}:k>5?{l:'Az',c:'ba'}:{l:'Krit
 // ── REZERVASYON DETAY METNİ ──
 function resDetail(r){
   if(!r) return '';
+  if(r.type==='tech'){
+    const a=[];
+    if(r.serviceNo) a.push('Servis No: '+r.serviceNo);
+    if(r.tech) a.push('Teknisyen: '+r.tech);
+    if(r.createdAt) a.push('Eklenme: '+fmtTime(r.createdAt));
+    return a.join(' | ');
+  }
   const parts=[];
   if(r.name) parts.push('Ad Soyad: '+r.name);
   if(r.tel) parts.push('Tel: '+r.tel);
@@ -535,7 +571,19 @@ function listenRes(partId,modelId){
 }
 
 // ── RENDER ──
-function render(){renderTabs();renderStats();renderModels();renderStaff()}
+function renderTechCard(){
+  let total=0;const byPart={};
+  parts.forEach(p=>p.models.forEach(m=>{
+    const n=techOf(m).length;
+    if(n){total+=n;byPart[p.name]=(byPart[p.name]||0)+n}
+  }));
+  document.getElementById('techCount').textContent=total;
+  const ks=Object.keys(byPart);
+  document.getElementById('techDetail').innerHTML=ks.length
+    ?ks.map(k=>esc(k)+': '+byPart[k]).join('<br>')
+    :'<span style="color:var(--gr400)">Bekleyen yok</span>';
+}
+function render(){renderTabs();renderStats();renderModels();renderStaff();renderTechCard()}
 
 function renderTabs(){
   const c=document.getElementById('tabs');
@@ -570,7 +618,7 @@ function renderStats(){
   const part=getAP();
   if(!part){document.getElementById('totalReserved').textContent='—';return}
   let res=0;
-  part.models.forEach(m=>res+=m.reservations.length);
+  part.models.forEach(m=>res+=apptOf(m).length);
   document.getElementById('totalReserved').textContent=res;
   document.getElementById('tblTitle').textContent='Modeller — '+part.name;
 
@@ -579,7 +627,7 @@ function renderStats(){
   const details=[];
   parts.forEach(p=>{
     let pr=0;
-    p.models.forEach(m=>pr+=m.reservations.length);
+    p.models.forEach(m=>pr+=apptOf(m).length);
     grand+=pr;
     if(pr>0) details.push(esc(p.name)+': '+pr);
   });
@@ -650,7 +698,9 @@ function renderModels(){
     return;
   }
   list.forEach(m=>{
-    const res=m.reservations.length;
+    const res=apptOf(m).length;
+    const techN=techOf(m).length;
+    const techChip=techN?'<span class="tech-chip" title="Teknisyen için bekleyen parça">🔧 '+techN+'</span>':'';
     const kal=(m.stock||0)-res;
     const st=status(kal);
     const isRes=openForm&&openForm.type==='reserve'&&openForm.modelId===m.id;
@@ -663,7 +713,7 @@ function renderModels(){
     // main row
     const tr=document.createElement('tr');
     tr.className='mrow';
-    tr.innerHTML=`<td class="mname"><div class="mcell">${arrows}<span class="mtxt">${dname}</span></div></td>
+    tr.innerHTML=`<td class="mname"><div class="mcell">${arrows}<span class="mtxt">${dname}${techChip}</span></div></td>
       <td><span class="num nb">${m.stock||0}</span></td>
       <td><span class="num na">${res}</span></td>
       <td><span class="num ng">${kal}</span></td>
@@ -711,32 +761,60 @@ function renderModels(){
         ?'<option value="">Seç...</option>'+users.map(u=>'<option>'+esc(u)+'</option>').join('')
         :'<option value="">— Önce kullanıcı ekleyin —</option>';
       const fr=document.createElement('tr');fr.className='iform';
-      fr.innerHTML=`<td colspan="6"><div class="res-form">
-        <div class="ff"><label>Ad Soyad</label><input id="rn" placeholder="Müşteri adı"/></div>
-        <div class="ff"><label>Telefon</label><input id="rt" placeholder="0532 000 00 00"/></div>
-        <div class="ff"><label>Tarih</label><input id="rd" type="date"/></div>
-        <div class="ff"><label>Saat</label><input id="rh" type="time"/></div>
-        <div class="ff"><label>Yapan</label><select id="ru">${opts}</select></div>
-        <button class="rbtn-save" onclick="saveRes('${part.id}','${m.id}',${m.stock||0},${res})">+ Kaydet</button>
-        <button class="rbtn-cancel" onclick="toggleForm(null)">Kapat</button>
+      const rt=resType;
+      fr.innerHTML=`<td colspan="6"><div class="res-form${rt==='tech'?' tech':''}">
+        <div class="rtype">
+          <button class="rt-btn${rt==='appt'?' on':''}" data-t="appt" onclick="setResType('appt')">📅 Randevu için</button>
+          <button class="rt-btn tech${rt==='tech'?' on':''}" data-t="tech" onclick="setResType('tech')">🔧 Teknisyen için</button>
+        </div>
+        <div class="rf-row rf-appt" style="display:${rt==='appt'?'flex':'none'}">
+          <div class="ff"><label>Ad Soyad</label><input id="rn" placeholder="Müşteri adı"/></div>
+          <div class="ff"><label>Telefon</label><input id="rt" placeholder="0532 000 00 00"/></div>
+          <div class="ff"><label>Tarih</label><input id="rd" type="date"/></div>
+          <div class="ff"><label>Saat</label><input id="rh" type="time"/></div>
+          <div class="ff"><label>Yapan</label><select id="ru">${opts}</select></div>
+          <button class="rbtn-save" onclick="saveRes('${part.id}','${m.id}',${m.stock||0},${res})">+ Kaydet</button>
+          <button class="rbtn-cancel" onclick="toggleForm(null)">Kapat</button>
+        </div>
+        <div class="rf-row rf-tech" style="display:${rt==='tech'?'flex':'none'}">
+          <div class="ff"><label>Servis No</label><input id="sn" placeholder="Servis numarası"/></div>
+          <div class="ff"><label>Teknisyen</label><select id="st">${opts}</select></div>
+          <button class="rbtn-save" onclick="saveRes('${part.id}','${m.id}',${m.stock||0},${res})">+ Kaydet</button>
+          <button class="rbtn-cancel" onclick="toggleForm(null)">Kapat</button>
+        </div>
       </div></td>`;
       tb.appendChild(fr);
     }
 
-    // reservations list
+    // kayıtlar listesi (randevu + teknisyen)
     if(m.reservations.length){
       const lr=document.createElement('tr');lr.className='res-list-wrap';
-      const items=m.reservations.map(r=>
-        '<div class="res-item">'
-        +'<span class="chip cn">👤 '+esc(r.name)+'</span>'
-        +'<span class="chip">📞 '+esc(r.tel)+'</span>'
-        +'<span class="chip cd">📅 '+esc(r.date)+' '+esc(r.time)+'</span>'
-        +'<span class="chip">🖊 '+esc(r.user)+'</span>'
-        +'<button class="chip-use" onclick="useRes(\''+part.id+'\',\''+m.id+'\',\''+r.id+'\','+m.reservations.length+')">✓ Kullan</button>'
-        +'<button class="chip-del" onclick="delRes(\''+part.id+'\',\''+m.id+'\',\''+r.id+'\')">İptal</button>'
-        +'</div>'
-      ).join('');
-      lr.innerHTML='<td colspan="6"><div class="res-list"><div class="res-list-title">Rezervasyonlar ('+m.reservations.length+')</div>'+items+'</div></td>';
+      const nA=apptOf(m).length, nT=techOf(m).length;
+      const sorted=[...m.reservations].sort((a,b)=>(a.createdAt||0)-(b.createdAt||0));
+      const items=sorted.map(r=>{
+        const pid="'"+part.id+"','"+m.id+"','"+r.id+"'";
+        if(isTech(r)){
+          return '<div class="res-item tech">'
+            +'<span class="chip ct-tag">🔧 TEKNİSYEN</span>'
+            +'<span class="chip ct">🧾 Servis No: '+esc(r.serviceNo)+'</span>'
+            +'<span class="chip ct">👤 '+esc(r.tech)+'</span>'
+            +'<span class="chip">🕐 '+esc(fmtTime(r.createdAt))+'</span>'
+            +'<button class="chip-use tech" onclick="doneTech('+pid+')">✓ Tamamlandı</button>'
+            +'<button class="chip-del" onclick="delRes('+pid+')">İptal</button>'
+            +'</div>';
+        }
+        return '<div class="res-item appt">'
+          +'<span class="chip cb-tag">📅 RANDEVU</span>'
+          +'<span class="chip cn">👤 '+esc(r.name)+'</span>'
+          +'<span class="chip">📞 '+esc(r.tel)+'</span>'
+          +'<span class="chip cd">📅 '+esc(r.date)+' '+esc(r.time)+'</span>'
+          +'<span class="chip">🖊 '+esc(r.user)+'</span>'
+          +'<button class="chip-use" onclick="useRes('+pid+','+m.reservations.length+')">✓ Kullan</button>'
+          +'<button class="chip-del" onclick="delRes('+pid+')">İptal</button>'
+          +'</div>';
+      }).join('');
+      const tp=[];if(nA)tp.push(nA+' randevu');if(nT)tp.push(nT+' teknisyen');
+      lr.innerHTML='<td colspan="6"><div class="res-list"><div class="res-list-title">Kayıtlar — '+tp.join(' • ')+'</div>'+items+'</div></td>';
       tb.appendChild(lr);
     }
   });
@@ -747,6 +825,7 @@ function renderLogs(){
   if(!list) return;
   const CONF={
     reserve:{dot:'#378ADD',text:'#185FA5',label:'Rezervasyon'},
+    tech:   {dot:'#1D9E75',text:'#0F6E56',label:'Teknisyen'},
     use:    {dot:'#97C459',text:'#3B6D11',label:'Kullanıldı'},
     stock:  {dot:'#EF9F27',text:'#854F0B',label:'Stok'},
     cancel: {dot:'#F09595',text:'#A32D2D',label:'İptal'},
@@ -774,6 +853,7 @@ window.toggleForm=function(type,partId,modelId){
   if(!type){openForm=null;render();return}
   const same=openForm&&openForm.type===type&&openForm.modelId===modelId;
   openForm=same?null:{type,partId,modelId};
+  if(!same&&type==='reserve') resType='appt';
   render();
 };
 
@@ -847,7 +927,40 @@ window.saveStock=async function(partId,modelId,dir){
   openForm=null;
 };
 
+window.setResType=function(t){
+  resType=t;
+  const f=document.querySelector('.res-form');
+  if(!f) return;
+  f.classList.toggle('tech',t==='tech');
+  f.querySelector('.rf-appt').style.display=t==='appt'?'flex':'none';
+  f.querySelector('.rf-tech').style.display=t==='tech'?'flex':'none';
+  f.querySelectorAll('.rt-btn').forEach(b=>b.classList.toggle('on',b.dataset.t===t));
+};
+
+window.doneTech=async function(partId,modelId,resId){
+  if(!confirm('Bu servis kaydı tamamlandı olarak işaretlensin mi? (Stok miktarı değişmez)')) return;
+  const part=parts.find(p=>p.id===partId);
+  const model=part&&part.models.find(m=>m.id===modelId);
+  const res=model&&model.reservations.find(r=>r.id===resId);
+  await deleteDoc(doc(db,'parts',partId,'models',modelId,'reservations',resId));
+  await addLog('tech',part?part.name:partId,model?model.name:modelId,'Tamamlandı (stok etkilenmedi) → '+(res?resDetail(res):'bilgi bulunamadı'));
+};
+
 window.saveRes=async function(partId,modelId,stock,reserved){
+  if(resType==='tech'){
+    const serviceNo=document.getElementById('sn').value.trim();
+    const tech=document.getElementById('st').value;
+    if(!serviceNo){alert('Servis numarası zorunludur.');return}
+    if(!tech){alert('Lütfen teknisyeni seçin.');return}
+    const tpart=parts.find(p=>p.id===partId);
+    const tmodel=tpart&&tpart.models.find(m=>m.id===modelId);
+    const now=Date.now();
+    await addDoc(collection(db,'parts',partId,'models',modelId,'reservations'),{type:'tech',serviceNo,tech,createdAt:now});
+    await addLog('tech',tpart?tpart.name:partId,tmodel?tmodel.name:modelId,'Teknisyen için parça kaydı (stok etkilenmedi) → '+resDetail({type:'tech',serviceNo,tech,createdAt:now}));
+    openForm=null;
+    render();
+    return;
+  }
   const name=document.getElementById('rn').value.trim();
   const tel=document.getElementById('rt').value.trim();
   const date=document.getElementById('rd').value;
@@ -869,7 +982,7 @@ window.delRes=async function(partId,modelId,resId){
   const model=part&&part.models.find(m=>m.id===modelId);
   const res=model&&model.reservations.find(r=>r.id===resId);
   await deleteDoc(doc(db,'parts',partId,'models',modelId,'reservations',resId));
-  await addLog('cancel',part?part.name:partId,model?model.name:modelId,'Rezervasyon iptal edildi → '+(res?resDetail(res):'bilgi bulunamadı'));
+  await addLog('cancel',part?part.name:partId,model?model.name:modelId,(res&&res.type==='tech'?'Teknisyen kaydı iptal edildi → ':'Rezervasyon iptal edildi → ')+(res?resDetail(res):'bilgi bulunamadı'));
 };
 
 window.useRes=async function(partId,modelId,resId){
@@ -896,7 +1009,7 @@ window.delModel=function(partId,modelId){
   delTarget={partId,modelId};
   delAnswer=a+b;
   document.getElementById('delName').textContent=model.name;
-  document.getElementById('delInfo').textContent='Stok: '+(model.stock||0)+'  •  Aktif rezervasyon: '+model.reservations.length;
+  document.getElementById('delInfo').textContent='Stok: '+(model.stock||0)+'  •  Aktif rezervasyon: '+apptOf(model).length+'  •  Teknisyen kaydı: '+techOf(model).length;
   document.getElementById('delQ').textContent=a+' + '+b+' = ?';
   document.getElementById('delAns').value='';
   document.getElementById('delOk').disabled=true;
@@ -917,7 +1030,7 @@ window.confirmDelModel=async function(){
   closeM('delM');
   const part=parts.find(p=>p.id===partId);
   const model=part&&part.models.find(m=>m.id===modelId);
-  const info=model?(model.name+' silindi (stok: '+(model.stock||0)+', aktif rezervasyon: '+model.reservations.length+')'):'Model silindi';
+  const info=model?(model.name+' silindi (stok: '+(model.stock||0)+', aktif rezervasyon: '+apptOf(model).length+', teknisyen kaydı: '+techOf(model).length+')'):'Model silindi';
   await deleteDoc(doc(db,'parts',partId,'models',modelId));
   await addLog('delete',part?part.name:partId,model?model.name:'',info);
   if(openForm&&openForm.modelId===modelId) openForm=null;
