@@ -151,6 +151,17 @@ tbody tr.mrow:hover td{background:var(--gr50)}
 .chip-use:hover{background:var(--g600);color:white}
 .chip-del{padding:3px 9px;border-radius:var(--pill);border:none;background:var(--r50);color:var(--r600);font-family:var(--font);font-size:11px;cursor:pointer}
 .chip-del:hover{background:var(--r200)}
+.chip-edit{margin-left:auto;margin-right:4px;padding:3px 9px;border-radius:var(--pill);border:none;background:var(--gr100);color:var(--gr600);font-family:var(--font);font-size:11px;font-weight:600;cursor:pointer}
+.chip-edit:hover{background:var(--gr600);color:white}
+.chip-edit + .chip-use{margin-left:0}
+.res-item.editing{background:white;box-shadow:0 0 0 2px var(--b200);padding:10px}
+.res-item.editing.tech{box-shadow:0 0 0 2px #9FE1CB}
+.res-item.editing .rf-row{flex:1 1 100%}
+.edit-title{flex:0 0 100%;font-size:11px;font-weight:600;color:var(--b600);text-transform:uppercase;letter-spacing:.05em}
+.res-item.tech .edit-title,.res-item.tech .ff label{color:#0F6E56}
+.res-item.tech .ff input,.res-item.tech .ff select{border-color:#9FE1CB}
+.res-item.tech .rbtn-save{background:#0F6E56}
+.res-item.tech .rbtn-save:hover{background:#085041}
 .res-item.appt{border-left:4px solid var(--b400)}
 .res-item.tech{background:#F2FBF7;border-color:#9FE1CB;border-left:4px solid #1D9E75}
 .chip.cb-tag{background:var(--b600);color:white;border-color:var(--b600);font-weight:600;font-size:11px}
@@ -441,7 +452,8 @@ function fmtTime(ts){
         +d.toLocaleTimeString('tr-TR',{hour:'2-digit',minute:'2-digit'});
 }
 // Sıra: elle verilen "order" varsa o, yoksa eklenme zamanı
-let resType='appt';   // rezervasyon formu türü: appt (randevu) | tech (teknisyen)
+let resType='appt';
+let editTarget=null;   // düzenlenen kayıt {partId,modelId,resId}   // rezervasyon formu türü: appt (randevu) | tech (teknisyen)
 const isTech=r=>r.type==='tech';
 const apptOf=m=>m.reservations.filter(r=>!isTech(r));
 const techOf=m=>m.reservations.filter(isTech);
@@ -450,6 +462,36 @@ function getAP(){return parts.find(p=>p.id===activePart)}
 function status(k){return k>20?{l:'Yeterli',c:'bg'}:k>5?{l:'Az',c:'ba'}:{l:'Kritik',c:'br'}}
 
 // ── REZERVASYON DETAY METNİ ──
+function userOpts(sel){
+  const arr=[...users];
+  if(sel&&!arr.includes(sel)) arr.unshift(sel);
+  return '<option value="">Seç...</option>'+arr.map(u=>'<option'+(u===sel?' selected':'')+'>'+esc(u)+'</option>').join('');
+}
+const fmtDate=s=>s?String(s).split('-').reverse().join('.'):'-';
+
+function resEditHTML(r,partId,modelId){
+  const pid="'"+partId+"','"+modelId+"','"+r.id+"'";
+  if(isTech(r)){
+    return '<div class="res-item tech editing"><div class="rf-row">'
+      +'<div class="edit-title">✎ Teknisyen kaydı düzeltiliyor</div>'
+      +'<div class="ff"><label>Servis No</label><input id="e_sn" value="'+esc(r.serviceNo)+'"/></div>'
+      +'<div class="ff"><label>Teknisyen</label><select id="e_st">'+userOpts(r.tech)+'</select></div>'
+      +'<button class="rbtn-save" onclick="saveEditRes('+pid+')">Kaydet</button>'
+      +'<button class="rbtn-cancel" onclick="cancelEditRes()">Kapat</button>'
+      +'</div></div>';
+  }
+  return '<div class="res-item appt editing"><div class="rf-row">'
+    +'<div class="edit-title">✎ Randevu kaydı düzeltiliyor</div>'
+    +'<div class="ff"><label>Ad Soyad</label><input id="e_name" value="'+esc(r.name)+'"/></div>'
+    +'<div class="ff"><label>Telefon</label><input id="e_tel" value="'+esc(r.tel)+'"/></div>'
+    +'<div class="ff"><label>Tarih</label><input id="e_date" type="date" value="'+esc(r.date)+'"/></div>'
+    +'<div class="ff"><label>Saat</label><input id="e_time" type="time" value="'+esc(r.time)+'"/></div>'
+    +'<div class="ff"><label>Yapan</label><select id="e_user">'+userOpts(r.user)+'</select></div>'
+    +'<button class="rbtn-save" onclick="saveEditRes('+pid+')">Kaydet</button>'
+    +'<button class="rbtn-cancel" onclick="cancelEditRes()">Kapat</button>'
+    +'</div></div>';
+}
+
 function resDetail(r){
   if(!r) return '';
   if(r.type==='tech'){
@@ -563,6 +605,10 @@ function listenRes(partId,modelId){
     snap.docChanges().forEach(ch=>{
       if(ch.type==='added'&&!model.reservations.find(r=>r.id===ch.doc.id))
         model.reservations.push({id:ch.doc.id,...ch.doc.data()});
+      else if(ch.type==='modified'){
+        const i=model.reservations.findIndex(r=>r.id===ch.doc.id);
+        if(i>=0) model.reservations[i]={id:ch.doc.id,...ch.doc.data()};
+      }
       else if(ch.type==='removed')
         model.reservations=model.reservations.filter(r=>r.id!==ch.doc.id);
     });
@@ -605,7 +651,7 @@ function renderTabs(){
     const b=document.createElement('button');
     b.className='tab'+(p.id===activePart?' active':'');
     b.textContent=p.name;
-    b.onclick=()=>{activePart=p.id;localStorage.setItem('ap',p.id);openForm=null;srchQ='';const si=document.getElementById('srch');if(si)si.value='';const sc=document.getElementById('srchClear');if(sc)sc.className='search-clear';render()};
+    b.onclick=()=>{activePart=p.id;localStorage.setItem('ap',p.id);openForm=null;editTarget=null;srchQ='';const si=document.getElementById('srch');if(si)si.value='';const sc=document.getElementById('srchClear');if(sc)sc.className='search-clear';render()};
     c.appendChild(b);
     if(isAct){
       const r=document.createElement('button');
@@ -799,12 +845,14 @@ function renderModels(){
       const sorted=[...m.reservations].sort((a,b)=>(a.createdAt||0)-(b.createdAt||0));
       const items=sorted.map(r=>{
         const pid="'"+part.id+"','"+m.id+"','"+r.id+"'";
+        if(editTarget&&editTarget.resId===r.id) return resEditHTML(r,part.id,m.id);
         if(isTech(r)){
           return '<div class="res-item tech">'
             +'<span class="chip ct-tag">🔧 TEKNİSYEN</span>'
             +'<span class="chip ct">🧾 Servis No: '+esc(r.serviceNo)+'</span>'
             +'<span class="chip ct">👤 '+esc(r.tech)+'</span>'
             +'<span class="chip">🕐 '+esc(fmtTime(r.createdAt))+'</span>'
+            +'<button class="chip-edit" onclick="startEditRes('+pid+')">✎ Düzelt</button>'
             +'<button class="chip-use tech" onclick="doneTech('+pid+')">✓ Tamamlandı</button>'
             +'<button class="chip-del" onclick="delRes('+pid+')">İptal</button>'
             +'</div>';
@@ -815,6 +863,7 @@ function renderModels(){
           +'<span class="chip">📞 '+esc(r.tel)+'</span>'
           +'<span class="chip cd">📅 '+esc(r.date)+' '+esc(r.time)+'</span>'
           +'<span class="chip">🖊 '+esc(r.user)+'</span>'
+          +'<button class="chip-edit" onclick="startEditRes('+pid+')">✎ Düzelt</button>'
           +'<button class="chip-use" onclick="useRes('+pid+','+m.reservations.length+')">✓ Kullan</button>'
           +'<button class="chip-del" onclick="delRes('+pid+')">İptal</button>'
           +'</div>';
@@ -931,6 +980,51 @@ window.saveStock=async function(partId,modelId,dir){
   await updateDoc(doc(db,'parts',partId,'models',modelId),{stock:ns});
   await addLog('stock',part.name,model.name,(dir>0?'Stok eklendi (+':'Stok çıkarıldı (−')+Math.abs(delta)+') → Yeni: '+ns);
   openForm=null;
+};
+
+window.startEditRes=function(partId,modelId,resId){
+  editTarget={partId,modelId,resId};
+  render();
+};
+window.cancelEditRes=function(){
+  editTarget=null;
+  render();
+};
+
+window.saveEditRes=async function(partId,modelId,resId){
+  const part=parts.find(p=>p.id===partId);
+  const model=part&&part.models.find(m=>m.id===modelId);
+  const res=model&&model.reservations.find(r=>r.id===resId);
+  if(!res) return;
+  const val=id=>document.getElementById(id).value;
+  const changes=[];
+  let upd,logType,label;
+
+  if(isTech(res)){
+    const serviceNo=val('e_sn').trim(), tech=val('e_st');
+    if(!serviceNo){alert('Servis numarası zorunludur.');return}
+    if(!tech){alert('Lütfen teknisyeni seçin.');return}
+    if(serviceNo!==res.serviceNo) changes.push('Servis No: '+res.serviceNo+' → '+serviceNo);
+    if(tech!==res.tech) changes.push('Teknisyen: '+res.tech+' → '+tech);
+    upd={serviceNo,tech}; logType='tech'; label='Teknisyen kaydı düzeltildi';
+  }else{
+    const name=val('e_name').trim(), tel=val('e_tel').trim(), date=val('e_date'), time=val('e_time'), user=val('e_user');
+    if(!name||!tel){alert('Ad Soyad ve Telefon zorunludur.');return}
+    if(!user){alert('Lütfen yapan kişiyi seçin.');return}
+    if(name!==res.name) changes.push('Ad Soyad: '+res.name+' → '+name);
+    if(tel!==res.tel) changes.push('Telefon: '+res.tel+' → '+tel);
+    if(date!==(res.date||'')) changes.push('Tarih: '+fmtDate(res.date)+' → '+fmtDate(date));
+    if(time!==(res.time||'')) changes.push('Saat: '+(res.time||'-')+' → '+(time||'-'));
+    if(user!==res.user) changes.push('Yapan: '+res.user+' → '+user);
+    upd={name,tel,date,time,user}; logType='reserve'; label='Rezervasyon düzeltildi';
+  }
+
+  if(!changes.length){editTarget=null;render();return}
+  await updateDoc(doc(db,'parts',partId,'models',modelId,'reservations',resId),upd);
+  Object.assign(res,upd);
+  await addLog(logType,part.name,model.name,label+' → '+changes.join(' | ')+' | Güncel: '+resDetail(res));
+  editTarget=null;
+  render();
 };
 
 window.setResType=function(t){
