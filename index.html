@@ -349,10 +349,10 @@ tbody tr.mrow:hover td{background:var(--gr50)}
       <div class="stat-value" style="color:#3C3489;" id="tomorrowCount">—</div>
       <div id="tomorrowDetail" style="font-size:11px;color:#534AB7;margin-top:6px;line-height:1.6;"></div>
     </div>
-    <div class="stat-card" style="background:#E1F5EE;">
+    <div class="stat-card" style="background:#E1F5EE;max-width:300px;">
       <div class="stat-label" style="color:#0F6E56;">🔧 Teknisyen Bekleyen</div>
       <div class="stat-value" style="color:#085041;" id="techCount">—</div>
-      <div id="techDetail" style="font-size:11px;color:#0F6E56;margin-top:6px;line-height:1.6;"></div>
+      <div id="techDetail" style="font-size:11px;color:#0F6E56;margin-top:6px;line-height:1.5;overflow-wrap:anywhere;"></div>
     </div>
   </div>
 
@@ -575,12 +575,18 @@ function renderTechCard(){
   let total=0;const byPart={};
   parts.forEach(p=>p.models.forEach(m=>{
     const n=techOf(m).length;
-    if(n){total+=n;byPart[p.name]=(byPart[p.name]||0)+n}
+    if(!n) return;
+    total+=n;
+    const g=byPart[p.name]||(byPart[p.name]={n:0,m:{}});
+    g.n+=n;
+    g.m[m.name]=(g.m[m.name]||0)+n;
   }));
   document.getElementById('techCount').textContent=total;
   const ks=Object.keys(byPart);
   document.getElementById('techDetail').innerHTML=ks.length
-    ?ks.map(k=>esc(k)+': '+byPart[k]).join('<br>')
+    ?ks.map(k=>'<div style="margin-bottom:5px"><b>'+esc(k)+': '+byPart[k].n+'</b>'
+      +Object.keys(byPart[k].m).map(mn=>'<div style="padding-left:8px">• '+esc(mn)+(byPart[k].m[mn]>1?' ×'+byPart[k].m[mn]:'')+'</div>').join('')
+      +'</div>').join('')
     :'<span style="color:var(--gr400)">Bekleyen yok</span>';
 }
 function render(){renderTabs();renderStats();renderModels();renderStaff();renderTechCard()}
