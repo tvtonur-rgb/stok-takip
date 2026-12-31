@@ -102,6 +102,7 @@ tbody tr.mrow:hover td{background:var(--gr50)}
 .bg{background:var(--g50);color:var(--g600);border:1px solid #C0DD97}
 .ba{background:var(--a50);color:var(--a600);border:1px solid #FAC775}
 .br{background:var(--r50);color:var(--r600);border:1px solid #F7C1C1}
+.bn{background:#791F1F;color:white;border:1px solid #791F1F}
 .abtn{padding:5px 10px;border-radius:var(--pill);font-family:var(--font);font-size:12px;font-weight:500;border:none;cursor:pointer;transition:all .12s;margin-right:3px;white-space:nowrap}
 .ab-res{background:var(--b50);color:var(--b600);border:1px solid var(--b200)}
 .ab-res:hover,.ab-res.on{background:var(--b600);color:white}
@@ -459,7 +460,7 @@ const apptOf=m=>m.reservations.filter(r=>!isTech(r));
 const techOf=m=>m.reservations.filter(isTech);
 function modelKey(m){return typeof m.order==='number'?m.order:(m.createdAt||0)}
 function getAP(){return parts.find(p=>p.id===activePart)}
-function status(k){return k>20?{l:'Yeterli',c:'bg'}:k>5?{l:'Az',c:'ba'}:{l:'Kritik',c:'br'}}
+function status(k){return k<=0?{l:'Yok',c:'bn'}:k===1?{l:'Kritik',c:'br'}:{l:'Yeterli',c:'bg'}}
 
 // ── REZERVASYON DETAY METNİ ──
 function userOpts(sel){
